@@ -1,12 +1,11 @@
 
-import java.nio.file.Path;
+import java.util.NoSuchElementException;
 
 public class Main {
 
     public static void main(String[] args) {
         try {
-            Database.init(Path.of(".env"));
-            Database.testConnection();
+            Database.init();
 
             if (UserDao.count() == 0) {
                 FirstMenu.createFirstAdmin();
@@ -36,9 +35,7 @@ public class Main {
                 }
             }
             System.out.println("Goodbye.");
-        } catch (InputClosedException e) {
-            System.out.println("\nInput closed. Goodbye.");
-        } catch (LibraryException e) {
+        } catch (CustomException e) {
             System.err.println("Startup failed: " + e.getMessage());
             System.exit(1);
         }

@@ -12,16 +12,16 @@ final class Auth {
 
     static User login(String username, String password) {
         if (!Validation.isUsername(username) || !Validation.isPassword(password)) {
-            throw new AuthenticationException("Invalid username or password.");
+            throw new CustomException("Invalid username or password.");
         }
         String cleanUsername = username.trim();
         User user = UserDao.findByUsername(cleanUsername)
-                .orElseThrow(() -> new AuthenticationException("Invalid username or password."));
-        if (!verifyPassword(password, user.getPasswordHash())) {
-            throw new AuthenticationException("Invalid username or password.");
+                .orElseThrow(() -> new CustomException("Invalid username or password."));
+        if (!verifyPassword(password, user.getPassword())) {
+            throw new CustomException("Invalid username or password.");
         }
         if (!user.isActive()) {
-            throw new AuthenticationException("Your account is deactivated. Contact an administrator.");
+            throw new CustomException("Your account is deactivated. Contact an administrator.");
         }
         currentUser = user;
         return user;
@@ -41,19 +41,19 @@ final class Auth {
 
     static User getCurrentUser() {
         if (currentUser == null) {
-            throw new AuthenticationException("You must be logged in first.");
+            throw new CustomException("You must be logged in first.");
         }
         return currentUser;
     }
 
-    static User requireRole(Role... roles) {
+    static User requireRole(Role... allowedRoles) {
         User user = getCurrentUser();
-        for (Role role : roles) {
+        for (Role role : allowedRoles) {
             if (user.getRole() == role) {
                 return user;
             }
         }
-        throw new AuthorizationException("You are not allowed to perform this action.");
+        throw new CustomException("You are not allowed to perform this action.");
     }
 
     static String hashPassword(String plainPassword) {

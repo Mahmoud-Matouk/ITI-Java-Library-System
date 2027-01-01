@@ -29,7 +29,7 @@ final class Validation {
 
     static String password(String value) {
         if (value == null || !PASSWORD.matcher(value).matches()) {
-            throw new ValidationException("Password must be 8-72 characters using English letters, digits or symbols (no spaces).");
+            throw new CustomException("Password must be 8-72 characters using English letters, digits or symbols (no spaces).");
         }
         return value;
     }
@@ -42,7 +42,7 @@ final class Validation {
     static String searchTitle(String value) {
         String trimmed = value == null ? "" : value.trim();
         if (!TITLE_SEARCH.matcher(trimmed).matches()) {
-            throw new ValidationException("Search must contain at least one English letter or digit and only English "
+            throw new CustomException("Search must contain at least one English letter or digit and only English "
                     + "letters, digits, spaces or basic punctuation.");
         }
         return trimmed;
@@ -51,7 +51,7 @@ final class Validation {
     static String searchName(String value) {
         String trimmed = value == null ? "" : value.trim();
         if (!NAME_SEARCH.matcher(trimmed).matches()) {
-            throw new ValidationException("Search must contain at least one English letter and only English letters, "
+            throw new CustomException("Search must contain at least one English letter and only English letters, "
                     + "spaces, apostrophes, dots or hyphens.");
         }
         return trimmed;
@@ -68,7 +68,7 @@ final class Validation {
     private static String match(String value, Pattern pattern, String message) {
         String trimmed = value == null ? "" : value.trim();
         if (!pattern.matcher(trimmed).matches()) {
-            throw new ValidationException(message);
+            throw new CustomException(message);
         }
         return trimmed;
     }

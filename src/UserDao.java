@@ -1,5 +1,4 @@
 
-import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -15,69 +14,55 @@ final class UserDao {
     private UserDao() {
     }
 
-    static Optional<User> findByUsername(String username) {
-        String sql = "SELECT " + COLUMNS + " FROM users WHERE username = ?";
-        try (Connection conn = Database.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, username);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(mapUser(rs)) : Optional.empty();
+    static List<User> findAll() {
+        String sql = "SELECT " + COLUMNS + " FROM users ORDER BY id";
+        List<User> users = new ArrayList<>();
+        try (PreparedStatement ps = Database.getConnection().prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                users.add(new User(
+                        rs.getInt("id"),
+                        rs.getString("name"),
+                        rs.getString("phone"),
+                        rs.getString("username"),
+                        rs.getString("password"),
+                        Role.valueOf(rs.getString("role")),
+                        rs.getBoolean("active")));
             }
+            return users;
         } catch (SQLException e) {
-            throw new DataAccessException("Could not load the user.", e);
+            throw new CustomException("Could not load users.", e);
         }
     }
 
     static Optional<User> findById(int id) {
-        String sql = "SELECT " + COLUMNS + " FROM users WHERE id = ?";
-        try (Connection conn = Database.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, id);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(mapUser(rs)) : Optional.empty();
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Could not load user " + id + ".", e);
-        }
+        return findAll().stream().filter(user -> user.getId() == id).findFirst();
     }
 
-    static List<User> findAll() {
-        String sql = "SELECT " + COLUMNS + " FROM users ORDER BY id";
-        List<User> users = new ArrayList<>();
-        try (Connection conn = Database.getConnection(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                users.add(mapUser(rs));
-            }
-            return users;
-        } catch (SQLException e) {
-            throw new DataAccessException("Could not load users.", e);
-        }
+    static Optional<User> findByUsername(String username) {
+        return findAll().stream()
+                .filter(user -> user.getUsername().equalsIgnoreCase(username))
+                .findFirst();
     }
 
     static boolean usernameExists(String username) {
-        return exists("SELECT 1 FROM users WHERE username = ? LIMIT 1", username);
+        return findAll().stream().anyMatch(user -> user.getUsername().equalsIgnoreCase(username));
     }
 
     static boolean phoneExists(String phone) {
-        return exists("SELECT 1 FROM users WHERE phone = ? LIMIT 1", phone);
+        return findAll().stream().anyMatch(user -> user.getPhone().equals(phone));
     }
 
-    private static boolean exists(String sql, String value) {
-        try (Connection conn = Database.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, value);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Could not check existing users.", e);
-        }
+    static int count() {
+        return findAll().size();
     }
 
-    static int insert(String name, String phone, String username, String passwordHash, Role role, boolean active) {
+    static int insert(String name, String phone, String username, String password, Role role, boolean active) {
         String sql = "INSERT INTO users (name, phone, username, `password`, role, active) VALUES (?, ?, ?, ?, ?, ?)";
-        try (Connection conn = Database.getConnection(); PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement ps = Database.getConnection().prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, name);
             ps.setString(2, phone);
             ps.setString(3, username);
-            ps.setString(4, passwordHash);
+            ps.setString(4, password);
             ps.setString(5, role.name());
             ps.setBoolean(6, active);
             ps.executeUpdate();
@@ -85,70 +70,32 @@ final class UserDao {
                 if (keys.next()) {
                     return keys.getInt(1);
                 }
-                throw new DataAccessException("User was inserted but no id was returned.");
+                throw new CustomException("User was inserted but no id was returned.");
             }
         } catch (SQLException e) {
-            if ("23000".equals(e.getSQLState()) || e.getErrorCode() == 1062) {
-                throw new ValidationException("Username or phone number is already in use.");
-            }
-            throw new DataAccessException("Could not create the user.", e);
+            throw new CustomException("Could not create the user.", e);
         }
     }
 
-    static void updatePassword(int userId, String passwordHash) {
+    static void updatePassword(int userId, String password) {
         String sql = "UPDATE users SET `password` = ? WHERE id = ?";
-        try (Connection conn = Database.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, passwordHash);
+        try (PreparedStatement ps = Database.getConnection().prepareStatement(sql)) {
+            ps.setString(1, password);
             ps.setInt(2, userId);
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new DataAccessException("Could not update the password.", e);
+            throw new CustomException("Could not update the password.", e);
         }
     }
 
     static void updateActive(int userId, boolean active) {
         String sql = "UPDATE users SET active = ? WHERE id = ?";
-        try (Connection conn = Database.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = Database.getConnection().prepareStatement(sql)) {
             ps.setBoolean(1, active);
             ps.setInt(2, userId);
             ps.executeUpdate();
         } catch (SQLException e) {
-            throw new DataAccessException("Could not update the user's status.", e);
-        }
-    }
-
-    static int count() {
-        String sql = "SELECT COUNT(*) FROM users";
-        try (Connection conn = Database.getConnection(); PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
-            rs.next();
-            return rs.getInt(1);
-        } catch (SQLException e) {
-            throw new DataAccessException("Could not count users.", e);
-        }
-    }
-
-    private static User mapUser(ResultSet rs) throws SQLException {
-        int id = rs.getInt("id");
-        String name = rs.getString("name");
-        String phone = rs.getString("phone");
-        String username = rs.getString("username");
-        String hash = rs.getString("password");
-        boolean active = rs.getBoolean("active");
-        Role role;
-        try {
-            role = Role.valueOf(rs.getString("role"));
-        } catch (IllegalArgumentException e) {
-            throw new DataAccessException("Unknown role in the database.", e);
-        }
-        switch (role) {
-            case ADMIN:
-                return new Admin(id, name, phone, username, hash, active);
-            case LIBRARIAN:
-                return new Librarian(id, name, phone, username, hash, active);
-            case CUSTOMER:
-                return new Customer(id, name, phone, username, hash, active);
-            default:
-                throw new DataAccessException("Unknown role in the database: " + role);
+            throw new CustomException("Could not update the user's status.", e);
         }
     }
 }
